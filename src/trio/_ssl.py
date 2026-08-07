@@ -436,24 +436,8 @@ class SSLStream(Stream, Generic[T_Stream]):
         else:
             raise AttributeError(name)
 
-    def __setattr__(self, name: str, value: object) -> None:
-        if name in self._forwarded:
-            setattr(self._ssl_object, name, value)
-        else:
-            super().__setattr__(name, value)
-
     def __dir__(self) -> list[str]:
         return list(super().__dir__()) + list(self._forwarded)
-
-    def _check_status(self) -> None:
-        if self._state is _State.OK:
-            return
-        elif self._state is _State.BROKEN:
-            raise trio.BrokenResourceError
-        elif self._state is _State.CLOSED:
-            raise trio.ClosedResourceError
-        else:  # pragma: no cover
-            raise AssertionError()
 
     # This is probably the single trickiest function in Trio. It has lots of
     # comments, though, just make sure to think carefully if you ever have to
@@ -672,69 +656,6 @@ class SSLStream(Stream, Generic[T_Stream]):
         self._check_status()
         await self._handshook.ensure(checkpoint=True)
 
-    # Most things work if we don't explicitly force do_handshake to be called
-    # before calling receive_some or send_all, because openssl will
-    # automatically perform the handshake on the first SSL_{read,write}
-    # call. BUT, allowing openssl to do this will disable Python's hostname
-    # checking!!! See:
-    #   https://bugs.python.org/issue30141
-    # So we *definitely* have to make sure that do_handshake is called
-    # before doing anything else.
-    async def receive_some(self, max_bytes: int | None = None) -> bytes | bytearray:
-        """Read some data from the underlying transport, decrypt it, and
-        return it.
-
-        See :meth:`trio.abc.ReceiveStream.receive_some` for details.
-
-        .. warning:: If this method is cancelled while the initial handshake
-           or a renegotiation are in progress, then it may leave the
-           :class:`SSLStream` in an unusable state. If this happens then any
-           future attempt to use the object will raise
-           :exc:`trio.BrokenResourceError`.
-
-        """
-        with self._outer_recv_conflict_detector:
-            self._check_status()
-            try:
-                await self._handshook.ensure(checkpoint=False)
-            except trio.BrokenResourceError as exc:
-                # For some reason, EOF before handshake sometimes raises
-                # SSLSyscallError instead of SSLEOFError (e.g. on my linux
-                # laptop, but not on appveyor). Thanks openssl.
-                if self._https_compatible and (
-                    isinstance(exc.__cause__, _stdlib_ssl.SSLSyscallError)
-                    or _is_eof(exc.__cause__)
-                ):
-                    await trio.lowlevel.checkpoint()
-                    return b""
-                else:
-                    raise
-            if max_bytes is None:
-                # If we somehow have more data already in our pending buffer
-                # than the estimate receive size, bump up our size a bit for
-                # this read only.
-                max_bytes = max(self._estimated_receive_size, self._incoming.pending)
-            else:
-                max_bytes = _operator.index(max_bytes)
-                if max_bytes < 1:
-                    raise ValueError("max_bytes must be >= 1")
-            try:
-                received = await self._retry(self._ssl_object.read, max_bytes)
-                assert received is not None
-                return received
-            except trio.BrokenResourceError as exc:
-                # This isn't quite equivalent to just returning b"" in the
-                # first place, because we still end up with self._state set to
-                # BROKEN. But that's actually fine, because after getting an
-                # EOF on TLS then the only thing you can do is close the
-                # stream, and closing doesn't care about the state.
-
-                if self._https_compatible and _is_eof(exc.__cause__):
-                    await trio.lowlevel.checkpoint()
-                    return b""
-                else:
-                    raise
-
     async def send_all(self, data: bytes | bytearray | memoryview) -> None:
         """Encrypt some data and then send it on the underlying transport.
 
@@ -755,32 +676,6 @@ class SSLStream(Stream, Generic[T_Stream]):
                 await trio.lowlevel.checkpoint()
                 return
             await self._retry(self._ssl_object.write, data)
-
-    async def unwrap(self) -> tuple[Stream, bytes | bytearray]:
-        """Cleanly close down the SSL/TLS encryption layer, allowing the
-        underlying stream to be used for unencrypted communication.
-
-        You almost certainly don't need this.
-
-        Returns:
-          A pair ``(transport_stream, trailing_bytes)``, where
-          ``transport_stream`` is the underlying transport stream, and
-          ``trailing_bytes`` is a byte string. Since :class:`SSLStream`
-          doesn't necessarily know where the end of the encrypted data will
-          be, it can happen that it accidentally reads too much from the
-          underlying stream. ``trailing_bytes`` contains this extra data; you
-          should process it as if it was returned from a call to
-          ``transport_stream.receive_some(...)``.
-
-        """
-        with self._outer_recv_conflict_detector, self._outer_send_conflict_detector:
-            self._check_status()
-            await self._handshook.ensure(checkpoint=False)
-            await self._retry(self._ssl_object.unwrap)
-            transport_stream = self.transport_stream
-            self._state = _State.CLOSED
-            self.transport_stream = None  # type: ignore[assignment]  # State is CLOSED now, nothing should use
-            return (transport_stream, self._incoming.read())
 
     async def aclose(self) -> None:
         """Gracefully shut down this connection, and close the underlying
