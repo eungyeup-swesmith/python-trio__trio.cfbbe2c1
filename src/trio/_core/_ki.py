@@ -103,11 +103,6 @@ class _IdRef(weakref.ref[_T]):
             return NotImplemented
 
         my_obj = None
-        try:
-            my_obj = self()
-            return my_obj is not None and my_obj is other()
-        finally:
-            del my_obj
 
     # we're overriding a builtin so we do need this
     def __ne__(self, other: object) -> bool:
