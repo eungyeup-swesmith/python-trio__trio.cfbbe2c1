@@ -691,21 +691,6 @@ class CancelScope:
         else:
             binding = "unbound"
 
-        if self._cancel_called:
-            state = ", cancelled"
-        elif self._deadline == inf:
-            state = ""
-        else:
-            try:
-                now = current_time()
-            except RuntimeError:  # must be called from async context
-                state = ""
-            else:
-                state = ", deadline is {:.2f} seconds {}".format(
-                    abs(self._deadline - now),
-                    "from now" if self._deadline >= now else "ago",
-                )
-
         return f"<trio.CancelScope at {id(self):#x}, {binding}{state}>"
 
     @contextmanager
