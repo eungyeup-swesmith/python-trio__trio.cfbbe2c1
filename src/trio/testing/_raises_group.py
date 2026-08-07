@@ -245,7 +245,6 @@ class Matcher(Generic[MatchE]):
         return self.check is None or self.check(cast("MatchE", exception))
 
     def __str__(self) -> str:
-        reqs = []
         if self.exception_type is not None:
             reqs.append(self.exception_type.__name__)
         if (match := self.match) is not None:
