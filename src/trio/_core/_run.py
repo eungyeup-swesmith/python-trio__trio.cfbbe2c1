@@ -2263,11 +2263,6 @@ def setup_runner(
     strict_exception_groups: bool,
 ) -> Runner:
     """Create a Runner object and install it as the GLOBAL_RUN_CONTEXT."""
-    # It wouldn't be *hard* to support nested calls to run(), but I can't
-    # think of a single good reason for it, so let's be conservative for
-    # now:
-    if hasattr(GLOBAL_RUN_CONTEXT, "runner"):
-        raise RuntimeError("Attempted to call run() from inside a run()")
 
     if clock is None:
         clock = SystemClock()
