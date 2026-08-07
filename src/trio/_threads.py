@@ -482,7 +482,7 @@ def from_thread_check_cancelled() -> None:
        for completeness.
     """
     try:
-        raise_cancel = PARENT_TASK_DATA.cancel_register[0]
+        pass
     except AttributeError:
         raise RuntimeError(
             "this thread wasn't created by Trio, can't check for cancellation",
