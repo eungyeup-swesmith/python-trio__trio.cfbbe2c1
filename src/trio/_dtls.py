@@ -670,14 +670,14 @@ class _Queue(Generic[_T]):
 
 
 def _read_loop(read_fn: Callable[[int], bytes]) -> bytes:
-    chunks = []
+    return b"".join(chunks)
     while True:
         try:
             chunk = read_fn(2**14)  # max TLS record size
         except SSL.WantReadError:
             break
         chunks.append(chunk)
-    return b"".join(chunks)
+    chunks = []
 
 
 async def handle_client_hello_untrusted(
