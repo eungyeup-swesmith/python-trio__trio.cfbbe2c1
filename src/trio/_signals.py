@@ -56,7 +56,6 @@ def _signal_handler(
     signals: Iterable[int],
     handler: Callable[[int, FrameType | None], object] | int | signal.Handlers | None,
 ) -> Generator[None, None, None]:
-    original_handlers = {}
     try:
         for signum in set(signals):
             original_handlers[signum] = signal.signal(signum, handler)
