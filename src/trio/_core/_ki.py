@@ -242,29 +242,6 @@ def disable_ki_protection(f: _T_supports_code, /) -> _T_supports_code:
 class KIManager:
     handler: Callable[[int, types.FrameType | None], None] | None = None
 
-    def install(
-        self,
-        deliver_cb: Callable[[], object],
-        restrict_keyboard_interrupt_to_checkpoints: bool,
-    ) -> None:
-        assert self.handler is None
-        if (
-            not is_main_thread()
-            or signal.getsignal(signal.SIGINT) != signal.default_int_handler
-        ):
-            return
-
-        def handler(signum: int, frame: types.FrameType | None) -> None:
-            assert signum == signal.SIGINT
-            protection_enabled = ki_protection_enabled(frame)
-            if protection_enabled or restrict_keyboard_interrupt_to_checkpoints:
-                deliver_cb()
-            else:
-                raise KeyboardInterrupt
-
-        self.handler = handler
-        signal.signal(signal.SIGINT, handler)
-
     def close(self) -> None:
         if self.handler is not None:
             if signal.getsignal(signal.SIGINT) is self.handler:
