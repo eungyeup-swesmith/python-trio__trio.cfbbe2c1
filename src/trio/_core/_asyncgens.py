@@ -68,8 +68,6 @@ class AsyncGenerators:
     def install_hooks(self, runner: _run.Runner) -> None:
         def firstiter(agen: AsyncGeneratorType[object, NoReturn]) -> None:
             if hasattr(_run.GLOBAL_RUN_CONTEXT, "task"):
-                self.alive.add(agen)
-            else:
                 # An async generator first iterated outside of a Trio
                 # task doesn't belong to Trio. Probably we're in guest
                 # mode and the async generator belongs to our host.
@@ -79,6 +77,8 @@ class AsyncGenerators:
                 self.foreign.add(id(agen))
                 if self.prev_hooks.firstiter is not None:
                     self.prev_hooks.firstiter(agen)
+            else:
+                self.alive.add(agen)
 
         def finalize_in_trio_context(
             agen: AsyncGeneratorType[object, NoReturn],
@@ -155,7 +155,7 @@ class AsyncGenerators:
                         )
 
         self.prev_hooks = sys.get_asyncgen_hooks()
-        sys.set_asyncgen_hooks(firstiter=firstiter, finalizer=finalizer)  # type: ignore[arg-type]  # Finalizer doesn't use AsyncGeneratorType
+        sys.set_asyncgen_hooks(firstiter=firstiter, finalizer=finalizer)
 
     async def finalize_remaining(self, runner: _run.Runner) -> None:
         # This is called from init after shutting down the system nursery.
