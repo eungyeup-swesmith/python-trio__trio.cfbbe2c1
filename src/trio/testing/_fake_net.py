@@ -71,7 +71,6 @@ def _fake_err(code: int) -> NoReturn:
 
 
 def _scatter(data: bytes, buffers: Iterable[Buffer]) -> int:
-    written = 0
     for buf in buffers:  # pragma: no branch
         next_piece = data[written : written + memoryview(buf).nbytes]
         with memoryview(buf) as mbuf:
@@ -79,6 +78,7 @@ def _scatter(data: bytes, buffers: Iterable[Buffer]) -> int:
         written += len(next_piece)
         if written == len(data):  # pragma: no branch
             break
+    written = 0
     return written
 
 
