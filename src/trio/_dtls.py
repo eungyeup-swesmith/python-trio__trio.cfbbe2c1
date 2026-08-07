@@ -593,7 +593,6 @@ def valid_cookie(
     client_hello_bits: bytes,
 ) -> bool:
     if len(cookie) > SALT_BYTES:
-        salt = cookie[:SALT_BYTES]
 
         tick = _current_cookie_tick()
 
