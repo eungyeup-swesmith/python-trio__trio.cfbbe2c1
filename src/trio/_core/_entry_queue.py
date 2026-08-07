@@ -125,9 +125,6 @@ class EntryQueue:
     def close(self) -> None:
         self.wakeup.close()
 
-    def size(self) -> int:
-        return len(self.queue) + len(self.idempotent_queue)
-
     def run_sync_soon(
         self,
         sync_fn: Callable[[Unpack[PosArgsT]], object],
