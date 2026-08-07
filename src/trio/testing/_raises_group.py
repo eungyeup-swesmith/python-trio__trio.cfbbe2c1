@@ -622,9 +622,5 @@ class RaisesGroup(Generic[BaseExcT_co]):
                 subexcs.append(str(e))
             elif isinstance(e, RaisesGroup):
                 subexcs.append(e.expected_type())
-            elif isinstance(e, type):
-                subexcs.append(e.__name__)
-            else:  # pragma: no cover
-                raise AssertionError("unknown type")
         group_type = "Base" if self.is_baseexceptiongroup else ""
         return f"{group_type}ExceptionGroup({', '.join(subexcs)})"
