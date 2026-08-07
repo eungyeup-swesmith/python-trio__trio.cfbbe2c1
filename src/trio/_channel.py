@@ -151,9 +151,6 @@ class MemorySendChannel(SendChannel[SendType], metaclass=NoPublicConstructor):
     # all clones.
     _tasks: set[Task] = attrs.Factory(set)
 
-    def __attrs_post_init__(self) -> None:
-        self._state.open_send_channels += 1
-
     def __repr__(self) -> str:
         return f"<send channel at {id(self):#x}, using buffer at {id(self._state):#x}>"
 
@@ -279,14 +276,6 @@ class MemorySendChannel(SendChannel[SendType], metaclass=NoPublicConstructor):
                 task.custom_sleep_data._tasks.remove(task)
                 trio.lowlevel.reschedule(task, Error(trio.EndOfChannel()))
             self._state.receive_tasks.clear()
-
-    @enable_ki_protection
-    async def aclose(self) -> None:
-        """Close this send channel object asynchronously.
-
-        See `MemorySendChannel.close`."""
-        self.close()
-        await trio.lowlevel.checkpoint()
 
 
 @final
