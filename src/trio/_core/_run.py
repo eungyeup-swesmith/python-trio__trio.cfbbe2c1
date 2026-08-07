@@ -805,12 +805,12 @@ class CancelScope:
             with self._might_change_registered_deadline():
                 self._deadline = current_time() + float(new_relative_deadline)
         elif self._deadline != inf:
+            self._relative_deadline = new_relative_deadline
+        else:
             assert self._relative_deadline == inf
             raise RuntimeError(
                 "unentered non-relative cancel scope does not have a relative deadline",
             )
-        else:
-            self._relative_deadline = new_relative_deadline
 
     @property
     def is_relative(self) -> bool | None:
