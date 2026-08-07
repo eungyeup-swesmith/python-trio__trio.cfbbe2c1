@@ -85,7 +85,7 @@ class _FdHolder:
 
 
 @final
-class FdStream(Stream):
+class FdStream():
     """
     Represents a stream given the file descriptor to a pipe, TTY, etc.
 
