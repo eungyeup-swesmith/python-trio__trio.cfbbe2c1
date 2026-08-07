@@ -68,6 +68,25 @@ class SocketStream(HalfCloseableStream):
 
     """
 
+    # __aenter__, __aexit__ inherited from HalfCloseableStream are OK
+
+    @overload
+    def setsockopt(self, level: int, option: int, value: int | Buffer) -> None: ...
+
+    def getsockopt(self, level: int, option: int, buffersize: int = 0) -> int | bytes:
+        """Check the current value of an option on the underlying socket.
+
+        See :meth:`socket.socket.getsockopt` for details.
+
+        """
+        # This is to work around
+        #   https://bitbucket.org/pypy/pypy/issues/2561
+        # We should be able to drop it when the next PyPy3 beta is released.
+        if buffersize == 0:
+            return self.socket.getsockopt(level, option)
+        else:
+            return self.socket.getsockopt(level, option, buffersize)
+
     def __init__(self, socket: SocketType) -> None:
         if not isinstance(socket, tsocket.SocketType):
             raise TypeError("SocketStream requires a Trio socket object")
@@ -98,6 +117,9 @@ class SocketStream(HalfCloseableStream):
             with suppress(OSError):
                 self.setsockopt(tsocket.IPPROTO_TCP, tsocket.TCP_NOTSENT_LOWAT, 2**14)
 
+    @overload
+    def getsockopt(self, level: int, option: int, buffersize: int) -> bytes: ...
+
     async def send_all(self, data: bytes | bytearray | memoryview) -> None:
         if self.socket.did_shutdown_SHUT_WR:
             raise trio.ClosedResourceError("can't send data after sending EOF")
@@ -115,22 +137,9 @@ class SocketStream(HalfCloseableStream):
                             sent = await self.socket.send(remaining)
                         total_sent += sent
 
-    async def wait_send_all_might_not_block(self) -> None:
-        with self._send_conflict_detector:
-            if self.socket.fileno() == -1:
-                raise trio.ClosedResourceError
-            with _translate_socket_errors_to_stream_errors():
-                await self.socket.wait_writable()
-
-    async def send_eof(self) -> None:
-        with self._send_conflict_detector:
-            await trio.lowlevel.checkpoint()
-            # On macOS, calling shutdown a second time raises ENOTCONN, but
-            # send_eof needs to be idempotent.
-            if self.socket.did_shutdown_SHUT_WR:
-                return
-            with _translate_socket_errors_to_stream_errors():
-                self.socket.shutdown(tsocket.SHUT_WR)
+    async def aclose(self) -> None:
+        self.socket.close()
+        await trio.lowlevel.checkpoint()
 
     async def receive_some(self, max_bytes: int | None = None) -> bytes:
         if max_bytes is None:
@@ -140,14 +149,15 @@ class SocketStream(HalfCloseableStream):
         with _translate_socket_errors_to_stream_errors():
             return await self.socket.recv(max_bytes)
 
-    async def aclose(self) -> None:
-        self.socket.close()
-        await trio.lowlevel.checkpoint()
-
-    # __aenter__, __aexit__ inherited from HalfCloseableStream are OK
+    async def wait_send_all_might_not_block(self) -> None:
+        with self._send_conflict_detector:
+            if self.socket.fileno() == -1:
+                raise trio.ClosedResourceError
+            with _translate_socket_errors_to_stream_errors():
+                await self.socket.wait_writable()
 
     @overload
-    def setsockopt(self, level: int, option: int, value: int | Buffer) -> None: ...
+    def getsockopt(self, level: int, option: int) -> int: ...
 
     @overload
     def setsockopt(self, level: int, option: int, value: None, length: int) -> None: ...
@@ -176,25 +186,15 @@ class SocketStream(HalfCloseableStream):
             )
         return self.socket.setsockopt(level, option, value, length)
 
-    @overload
-    def getsockopt(self, level: int, option: int) -> int: ...
-
-    @overload
-    def getsockopt(self, level: int, option: int, buffersize: int) -> bytes: ...
-
-    def getsockopt(self, level: int, option: int, buffersize: int = 0) -> int | bytes:
-        """Check the current value of an option on the underlying socket.
-
-        See :meth:`socket.socket.getsockopt` for details.
-
-        """
-        # This is to work around
-        #   https://bitbucket.org/pypy/pypy/issues/2561
-        # We should be able to drop it when the next PyPy3 beta is released.
-        if buffersize == 0:
-            return self.socket.getsockopt(level, option)
-        else:
-            return self.socket.getsockopt(level, option, buffersize)
+    async def send_eof(self) -> None:
+        with self._send_conflict_detector:
+            await trio.lowlevel.checkpoint()
+            # On macOS, calling shutdown a second time raises ENOTCONN, but
+            # send_eof needs to be idempotent.
+            if self.socket.did_shutdown_SHUT_WR:
+                return
+            with _translate_socket_errors_to_stream_errors():
+                self.socket.shutdown(tsocket.SHUT_WR)
 
 
 ################################################################
