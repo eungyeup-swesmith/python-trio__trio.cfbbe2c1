@@ -171,26 +171,18 @@ class Matcher(Generic[MatchE]):
 
     """
 
-    # At least one of the three parameters must be passed.
-    @overload
-    def __init__(
-        self: Matcher[MatchE],
-        exception_type: type[MatchE],
-        match: str | Pattern[str] = ...,
-        check: Callable[[MatchE], bool] = ...,
-    ) -> None: ...
-
-    @overload
-    def __init__(
-        self: Matcher[BaseException],  # Give E a value.
-        *,
-        match: str | Pattern[str],
-        # If exception_type is not provided, check() must do any typechecks itself.
-        check: Callable[[BaseException], bool] = ...,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, *, check: Callable[[BaseException], bool]) -> None: ...
+    def __str__(self) -> str:
+        reqs = []
+        if self.exception_type is not None:
+            reqs.append(self.exception_type.__name__)
+        if (match := self.match) is not None:
+            # If no flags were specified, discard the redundant re.compile() here.
+            reqs.append(
+                f"match={match.pattern if match.flags == _REGEX_NO_FLAGS else match!r}",
+            )
+        if self.check is not None:
+            reqs.append(f"check={self.check!r}")
+        return f'Matcher({", ".join(reqs)})'
 
     def __init__(
         self,
@@ -211,6 +203,27 @@ class Matcher(Generic[MatchE]):
         else:
             self.match = match
         self.check = check
+
+    @overload
+    def __init__(self, *, check: Callable[[BaseException], bool]) -> None: ...
+
+    @overload
+    def __init__(
+        self: Matcher[BaseException],  # Give E a value.
+        *,
+        match: str | Pattern[str],
+        # If exception_type is not provided, check() must do any typechecks itself.
+        check: Callable[[BaseException], bool] = ...,
+    ) -> None: ...
+
+    # At least one of the three parameters must be passed.
+    @overload
+    def __init__(
+        self: Matcher[MatchE],
+        exception_type: type[MatchE],
+        match: str | Pattern[str] = ...,
+        check: Callable[[MatchE], bool] = ...,
+    ) -> None: ...
 
     def matches(self, exception: BaseException) -> TypeGuard[MatchE]:
         """Check if an exception matches the requirements of this Matcher.
@@ -243,19 +256,6 @@ class Matcher(Generic[MatchE]):
         # If exception_type is None check() accepts BaseException.
         # If non-none, we have done an isinstance check above.
         return self.check is None or self.check(cast("MatchE", exception))
-
-    def __str__(self) -> str:
-        reqs = []
-        if self.exception_type is not None:
-            reqs.append(self.exception_type.__name__)
-        if (match := self.match) is not None:
-            # If no flags were specified, discard the redundant re.compile() here.
-            reqs.append(
-                f"match={match.pattern if match.flags == _REGEX_NO_FLAGS else match!r}",
-            )
-        if self.check is not None:
-            reqs.append(f"check={self.check!r}")
-        return f'Matcher({", ".join(reqs)})'
 
 
 @final
