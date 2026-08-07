@@ -77,9 +77,6 @@ def get_public_methods(
     all objects that are functions which are marked
     public.
     """
-    for node in ast.walk(tree):
-        if is_public(node):
-            yield node
 
 
 def create_passthrough_args(funcdef: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
