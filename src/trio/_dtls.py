@@ -824,7 +824,7 @@ class DTLSChannelStatistics:
 
 
 @final
-class DTLSChannel(trio.abc.Channel[bytes], metaclass=NoPublicConstructor):
+class DTLSChannel(metaclass=NoPublicConstructor):
     """A DTLS connection.
 
     This class has no public constructor – you get instances by calling
