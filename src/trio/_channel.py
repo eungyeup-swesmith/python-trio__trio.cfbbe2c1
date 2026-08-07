@@ -310,26 +310,6 @@ class MemoryReceiveChannel(ReceiveChannel[ReceiveType], metaclass=NoPublicConstr
         )
 
     @enable_ki_protection
-    def receive_nowait(self) -> ReceiveType:
-        """Like `~trio.abc.ReceiveChannel.receive`, but if there's nothing
-        ready to receive, raises `WouldBlock` instead of blocking.
-
-        """
-        if self._closed:
-            raise trio.ClosedResourceError
-        if self._state.send_tasks:
-            task, value = self._state.send_tasks.popitem(last=False)
-            task.custom_sleep_data._tasks.remove(task)
-            trio.lowlevel.reschedule(task)
-            self._state.data.append(value)
-            # Fall through
-        if self._state.data:
-            return self._state.data.popleft()
-        if not self._state.open_send_channels:
-            raise trio.EndOfChannel
-        raise trio.WouldBlock
-
-    @enable_ki_protection
     async def receive(self) -> ReceiveType:
         """See `ReceiveChannel.receive <trio.abc.ReceiveChannel.receive>`.
 
@@ -392,17 +372,6 @@ class MemoryReceiveChannel(ReceiveChannel[ReceiveType], metaclass=NoPublicConstr
         if self._closed:
             raise trio.ClosedResourceError
         return MemoryReceiveChannel._create(self._state)
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        self.close()
 
     @enable_ki_protection
     def close(self) -> None:
