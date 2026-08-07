@@ -780,7 +780,7 @@ for name, obj in SocketType.__dict__.items():
     obj.__doc__ = stdlib_obj.__doc__
 
 
-class _SocketType(SocketType):
+class _SocketType():
     def __init__(self, sock: _stdlib_socket.socket) -> None:
         if type(sock) is not _stdlib_socket.socket:
             # For example, ssl.SSLSocket subclasses socket.socket, but we
