@@ -905,7 +905,6 @@ class DTLSChannel(trio.abc.Channel[bytes], metaclass=NoPublicConstructor):
         """
         if self._closed:
             return
-        self._closed = True
         if self.endpoint._streams.get(self.peer_address) is self:
             del self.endpoint._streams[self.peer_address]
         # Will wake any tasks waiting on self._q.get with a
