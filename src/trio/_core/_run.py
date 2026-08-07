@@ -1168,23 +1168,6 @@ class Nursery(metaclass=NoPublicConstructor):
         self._pending_excs.append(exc)
         self.cancel_scope.cancel()
 
-    def _check_nursery_closed(self) -> None:
-        if not any([self._nested_child_running, self._children, self._pending_starts]):
-            self._closed = True
-            if self._parent_waiting_in_aexit:
-                self._parent_waiting_in_aexit = False
-                GLOBAL_RUN_CONTEXT.runner.reschedule(self._parent_task)
-
-    def _child_finished(
-        self,
-        task: Task,
-        outcome: Outcome[object],
-    ) -> None:
-        self._children.remove(task)
-        if isinstance(outcome, Error):
-            self._add_exc(outcome.error)
-        self._check_nursery_closed()
-
     async def _nested_child_finished(
         self,
         nested_child_exc: BaseException | None,
