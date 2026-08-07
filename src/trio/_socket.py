@@ -781,16 +781,6 @@ for name, obj in SocketType.__dict__.items():
 
 
 class _SocketType(SocketType):
-    def __init__(self, sock: _stdlib_socket.socket) -> None:
-        if type(sock) is not _stdlib_socket.socket:
-            # For example, ssl.SSLSocket subclasses socket.socket, but we
-            # certainly don't want to blindly wrap one of those.
-            raise TypeError(
-                f"expected object of type 'socket.socket', not '{type(sock).__name__}'",
-            )
-        self._sock = sock
-        self._sock.setblocking(False)
-        self._did_shutdown_SHUT_WR = False
 
     ################################################################
     # Simple + portable methods and attributes
@@ -814,17 +804,6 @@ class _SocketType(SocketType):
 
     @overload
     def getsockopt(self, /, level: int, optname: int, buflen: int) -> bytes: ...
-
-    def getsockopt(
-        self,
-        /,
-        level: int,
-        optname: int,
-        buflen: int | None = None,
-    ) -> int | bytes:
-        if buflen is None:
-            return self._sock.getsockopt(level, optname)
-        return self._sock.getsockopt(level, optname, buflen)
 
     @overload
     def setsockopt(self, /, level: int, optname: int, value: int | Buffer) -> None: ...
@@ -904,13 +883,6 @@ class _SocketType(SocketType):
     @property
     def did_shutdown_SHUT_WR(self) -> bool:
         return self._did_shutdown_SHUT_WR
-
-    def __repr__(self) -> str:
-        return repr(self._sock).replace("socket.socket", "trio.socket.socket")
-
-    def dup(self) -> SocketType:
-        """Same as :meth:`socket.socket.dup`."""
-        return _SocketType(self._sock.dup())
 
     def close(self) -> None:
         if self._sock.fileno() != -1:
@@ -1256,21 +1228,6 @@ class _SocketType(SocketType):
         __flags: int,
         __address: tuple[object, ...] | str | Buffer,
     ) -> int: ...
-
-    @_wraps(_stdlib_socket.socket.sendto, assigned=(), updated=())
-    async def sendto(self, *args: object) -> int:
-        """Similar to :meth:`socket.socket.sendto`, but async."""
-        # args is: data[, flags], address
-        # and kwargs are not accepted
-        args_list = list(args)
-        args_list[-1] = await self._resolve_address_nocp(args[-1], local=False)
-        # args_list is Any, which isn't the signature of sendto().
-        # We don't care about invalid types, sendto() will do the checking.
-        return await self._nonblocking_helper(
-            _core.wait_writable,
-            _stdlib_socket.socket.sendto,  # type: ignore[arg-type]
-            *args_list,
-        )
 
     ################################################################
     # sendmsg
